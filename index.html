@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#D4A017">
+<meta name="description" content="LomoChrome — an exposure calculator for film photographers that reads the light, the sun and the weather for you.">
+<title>LomoChrome — Exposure Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Space+Mono:wght@400;700&family=Zilla+Slab:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Print-press filters: uneven ink edges -->
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <filter id="rough" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="11"/>
+    <feDisplacementMap in="SourceGraphic" scale="3"/>
+  </filter>
+  <filter id="ink" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" seed="3"/>
+    <feDisplacementMap in="SourceGraphic" scale="1.6"/>
+  </filter>
+</svg>
+
+<div class="box">
+
+  <!-- ===== Masthead ===== -->
+  <header class="masthead">
+    <div class="stripes" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="mast-body">
+      <div class="rings" aria-hidden="true"></div>
+      <h1 class="wordmark" data-text="LOMOCHROME">LOMOCHROME<sup>®</sup></h1>
+      <div class="rule" aria-hidden="true"></div>
+      <p class="tagline">Expose your instincts.</p>
+    </div>
+    <div class="loaded">
+      <span class="loaded-k">LOADED</span>
+      <span id="filmName">KODAK PORTRA 400</span>
+      <span id="filmPush" class="push" hidden></span>
+    </div>
+    <div class="batch">
+      <span class="dot" id="liveDot" aria-hidden="true"></span>
+      <span id="batchCode">LOCATING · —— · --:--</span>
+    </div>
+  </header>
+
+  <!-- ===== Film stock presets ===== -->
+  <section class="films" aria-label="Film stock">
+    <div class="sprockets" aria-hidden="true"></div>
+    <div class="film-pick">
+      <button type="button" class="film-btn" id="filmBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="films">
+        <span class="swatch" id="fbSwatch" aria-hidden="true"></span>
+        <span class="fb-k" id="fbK">FILM STOCK</span>
+        <span class="fb-name" id="fbName">KODAK PORTRA 400</span>
+        <span class="fb-chev" aria-hidden="true"></span>
+      </button>
+      <ul class="film-list" id="films" role="listbox" aria-label="Film stock" tabindex="-1" hidden></ul>
+    </div>
+    <div class="sprockets" aria-hidden="true"></div>
+  </section>
+
+  <!-- ===== Meter ===== -->
+  <section class="meter" aria-label="Exposure meter">
+    <div class="ev-row">
+      <div class="ev-big">
+        <span class="ev-k">EV</span>
+        <span id="evValue" class="ev-num">15</span>
+      </div>
+      <dl class="ev-target"><dt>SCENE</dt><dd id="sceneEv">15.0</dd></dl>
+    </div>
+    <div class="scale" id="scale">
+      <div class="zones" aria-hidden="true">
+        <i class="z z-under" id="zUnder"></i><i class="z z-ok" id="zOk"></i><i class="z z-over" id="zOver"></i>
+      </div>
+      <div class="ticks" id="ticks" aria-hidden="true"></div>
+      <div class="needle" id="needle" aria-hidden="true"></div>
+    </div>
+    <div class="scale-labels" id="scaleLabels" aria-hidden="true"></div>
+    <div class="status ok" id="status" role="status" aria-live="polite">CORRECT</div>
+    <p class="offset-note" id="offsetNote" hidden></p>
+  </section>
+
+  <!-- ===== Exposure controls ===== -->
+  <section class="triangle" aria-labelledby="triTitle">
+    <div class="sec-head">
+      <h2 id="triTitle">EXPOSURE</h2>
+      <p class="hint">Set your ISO, then move aperture or shutter — the other follows the light.</p>
+    </div>
+    <div class="ctls rough" id="controls"></div>
+  </section>
+
+  <!-- ===== Scene conditions ===== -->
+  <details class="panel back rough" open>
+    <summary>
+      <span class="sum-t">SCENE CONDITIONS</span>
+      <span class="chev" aria-hidden="true"></span>
+    </summary>
+    <div class="panel-body">
+      <p class="geo-note" id="geoNote">Taking a reading of your surroundings…</p>
+      <div id="fields"></div>
+      <dl class="solar" id="solar"></dl>
+      <div class="stamp-row">
+        <span class="stamp-k">WEATHER LAST UPDATED<br><small>REFRESHES EVERY 10 MIN</small></span>
+        <span class="datestamp" id="wxStamp">-- -- --</span>
+      </div>
+    </div>
+  </details>
+
+  <!-- ===== Reference ===== -->
+  <details class="panel lid rough">
+    <summary>
+      <span class="sum-t">EXPOSURE GUIDE</span>
+      <span class="chev" aria-hidden="true"></span>
+    </summary>
+    <div class="panel-body">
+      <h3 class="guide-h">THE SUNNY 16 RULE</h3>
+      <svg class="s16" viewBox="0 0 320 110" role="img" aria-label="Sunny 16: in bright sun, set f/16 and a shutter speed of one over the ISO">
+        <g stroke="#2B1D12" stroke-width="4" stroke-linecap="square">
+          <line x1="52" y1="8" x2="52" y2="20"/><line x1="52" y1="84" x2="52" y2="96"/>
+          <line x1="8" y1="52" x2="20" y2="52"/><line x1="84" y1="52" x2="96" y2="52"/>
+          <line x1="21" y1="21" x2="29" y2="29"/><line x1="75" y1="75" x2="83" y2="83"/>
+          <line x1="83" y1="21" x2="75" y2="29"/><line x1="29" y1="75" x2="21" y2="83"/>
+        </g>
+        <circle cx="52" cy="52" r="21" fill="#D4A017" stroke="#2B1D12" stroke-width="4"/>
+        <path d="M104 52h22" stroke="#2B1D12" stroke-width="4"/><path d="M124 44l10 8-10 8z" fill="#2B1D12"/>
+        <text x="138" y="62" class="s16-big">f/16</text>
+        <text x="244" y="46" class="s16-mid">1/ISO</text>
+        <text x="244" y="64" class="s16-sm">SHUTTER</text>
+        <text x="138" y="92" class="s16-sm">ISO 400 → 1/500 @ f/16</text>
+      </svg>
+      <ol class="s16-row">
+        <li><svg viewBox="0 0 48 40" aria-hidden="true"><g stroke="#2B1D12" stroke-width="3"><line x1="24" y1="2" x2="24" y2="8"/><line x1="24" y1="32" x2="24" y2="38"/><line x1="8" y1="20" x2="14" y2="20"/><line x1="34" y1="20" x2="40" y2="20"/></g><circle cx="24" cy="20" r="9" fill="#D4A017" stroke="#2B1D12" stroke-width="3"/></svg><b>f/16</b><span>BRIGHT SUN</span></li>
+        <li><svg viewBox="0 0 48 40" aria-hidden="true"><circle cx="30" cy="14" r="9" fill="#D4A017" stroke="#2B1D12" stroke-width="3"/><path d="M8 33a6 6 0 0 1 3-11a9 9 0 0 1 17-2a6 6 0 0 1 4 13z" fill="#F2EDD7" stroke="#2B1D12" stroke-width="3"/></svg><b>f/11</b><span>SLIGHT CLOUD</span></li>
+        <li><svg viewBox="0 0 48 40" aria-hidden="true"><path d="M8 31a7 7 0 0 1 4-13a11 11 0 0 1 21-2a7 7 0 0 1 5 15z" fill="#F2EDD7" stroke="#2B1D12" stroke-width="3"/></svg><b>f/8</b><span>OVERCAST</span></li>
+        <li><svg viewBox="0 0 48 40" aria-hidden="true"><path d="M8 25a7 7 0 0 1 4-13a11 11 0 0 1 21-2a7 7 0 0 1 5 15z" fill="#4A7C7E" stroke="#2B1D12" stroke-width="3"/><g stroke="#2B1D12" stroke-width="3"><line x1="15" y1="30" x2="12" y2="37"/><line x1="24" y1="30" x2="21" y2="37"/><line x1="33" y1="30" x2="30" y2="37"/></g></svg><b>f/5.6</b><span>HEAVY CLOUD</span></li>
+        <li><svg viewBox="0 0 48 40" aria-hidden="true"><path d="M12 28a12 12 0 0 1 24 0z" fill="#C45E2A" stroke="#2B1D12" stroke-width="3"/><line x1="2" y1="29" x2="46" y2="29" stroke="#2B1D12" stroke-width="3"/><line x1="10" y1="35" x2="38" y2="35" stroke="#2B1D12" stroke-width="2"/></svg><b>f/4</b><span>SHADE · SUNSET</span></li>
+      </ol>
+      <p class="guide-note">Snow or bright sand: f/22. Shutter stays at 1/ISO throughout.</p>
+
+      <h3 class="guide-h">LIGHT VALUES · EV AT ISO 100</h3>
+      <table class="ev-table">
+        <tbody>
+          <tr><td>Snow, beach, bright sun</td><td>16</td></tr>
+          <tr><td>Bright sun, hard shadows</td><td>15</td></tr>
+          <tr><td>The full moon itself</td><td>15</td></tr>
+          <tr><td>Hazy sun, soft shadows</td><td>14</td></tr>
+          <tr><td>Bright overcast</td><td>13</td></tr>
+          <tr><td>Heavy overcast · open shade</td><td>12</td></tr>
+          <tr><td>Sunset · golden hour</td><td>12–13</td></tr>
+          <tr><td>Just after sunset</td><td>10–11</td></tr>
+          <tr><td>Neon &amp; lit signs</td><td>9–10</td></tr>
+          <tr><td>Blue hour · floodlit stadium</td><td>8–9</td></tr>
+          <tr><td>Bright office · shopfronts</td><td>8–9</td></tr>
+          <tr><td>Home interior, lamps</td><td>5–7</td></tr>
+          <tr><td>Street at night</td><td>4–6</td></tr>
+          <tr><td>Candlelight close-up</td><td>2–4</td></tr>
+          <tr><td>Moonlit landscape</td><td>−3 to −1</td></tr>
+        </tbody>
+      </table>
+      <p class="guide-note">Add 1 EV for each doubling of film speed.<br>
+      Equivalent at EV 15 / ISO 100: f/16 1/125 · f/11 1/250 · f/8 1/500 · f/5.6 1/1000.</p>
+    </div>
+  </details>
+
+  <footer class="foot">
+    <div class="barcode" aria-hidden="true"></div>
+    <p>LOMOCHROME® EXPOSURE CALCULATOR · 135 / 120<br>
+    SUN POSITION COMPUTED ON DEVICE · WEATHER BY OPEN-METEO.COM<br>
+    PROCESS NORMALLY · DEVELOP BEFORE DATE ON BOX</p>
+  </footer>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>

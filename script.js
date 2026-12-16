@@ -1,8 +1,9 @@
 'use strict';
 /* =========================================================
    LomoChrome — exposure calculator
-   Settings EV (ISO 100 equiv.) = log2(N²/t) − log2(ISO/100),
-   compared with the scene's light value (EV at ISO 100).
+   Internally: settings EV (ISO 100 equiv.) = log2(N²/t) − log2(ISO/100),
+   compared with the scene's light value (EV at ISO 100). On screen both
+   are shown on the selected ISO's scale, matching the exposure guide.
 
    You set ISO (or pick a film). Move aperture and the shutter
    follows the light; move shutter and the aperture follows.
@@ -65,7 +66,11 @@ const FIELDS = [
     opts: [['close', 'CLOSE < 1M'], ['mid', 'MID 1–5M'], ['far', 'FAR 5M+']] },
 ];
 const FIELD = Object.fromEntries(FIELDS.map(f => [f.key, f]));
-const optLabel = (k, v) => (FIELD[k].opts.find(o => o[0] === v) || [, '——'])[1];
+// after sunset there's no sun to be "sunny": the same clear sky reads as CLEAR
+const sunDown = () => ['blue', 'night'].includes(condVal('time'));
+const optLabel = (k, v) => (k === 'weather' && v === 'sunny' && sunDown())
+  ? 'CLEAR'
+  : (FIELD[k].opts.find(o => o[0] === v) || [, '——'])[1];
 
 const WX_BASE = { sunny: 15, partly: 14, overcast: 13, heavy: 12, stormy: 11 };
 const TIME_ADJ = { midday: 0, golden: -2, blue: -6, night: 0 };
@@ -382,6 +387,7 @@ function renderFields() {
       if (canRelink) rl.textContent = '⟳ LIVE: ' + optLabel(k, liveVal(k));
     }
     for (const o of row.querySelectorAll('.opt')) {
+      if (k === 'weather') o.textContent = optLabel(k, o.dataset.v);
       o.setAttribute('aria-checked', String(o.dataset.v === v));
       o.classList.toggle('live', onLive);
     }
@@ -418,9 +424,12 @@ function renderControls() {
 
 let lastEVText = null;
 function renderMeter(scene) {
-  const ev = curEV();
   const lat = LAT[filmById(state.film).kind];
-  const off = scene - ev; // + means more light than the scene needs
+  const off = scene - curEV(); // + means more light than the scene needs
+  // show both numbers on the selected ISO's scale (ISO 100 value + 1 per doubling)
+  const shift = state.idx.iso - 2;
+  const ev = curEV() + shift;
+  $('#meterIso').textContent = ISO_NUM[state.idx.iso];
 
   const evEl = $('#evValue');
   const txt = fmtEV(ev);
@@ -431,7 +440,7 @@ function renderMeter(scene) {
     evEl.classList.add('clk');
     lastEVText = txt;
   }
-  $('#sceneEv').textContent = fmt1(scene);
+  $('#sceneEv').textContent = fmt1(scene + shift);
 
   const uL = scalePct(-lat.under), oL = scalePct(lat.over);
   Object.assign($('#zUnder').style, { left: '0%', width: uL + '%' });
@@ -463,7 +472,10 @@ function placeText() {
 }
 function renderHeader() {
   $('#batchCode').textContent = `${placeText()} · ${optLabel('weather', condVal('weather'))} · ${hhmm(new Date())}`;
-  $('#liveDot').className = 'dot' + (live.geo === 'ok' && live.weather ? ' live' : live.geo === 'denied' ? ' off' : '');
+  const state3 = live.geo === 'ok' && live.weather ? ' live' : live.geo === 'denied' ? ' off' : '';
+  $('#liveDot').className = 'dot' + state3;
+  $('#cmdDot').className = 'cmd-dot' + state3;
+  $('#cmdScene').textContent = `${optLabel('weather', condVal('weather'))} · ${optLabel('time', condVal('time'))}`;
 }
 
 const WMO = { 0: 'CLEAR', 1: 'MAINLY CLEAR', 2: 'PARTLY CLOUDY', 3: 'OVERCAST', 45: 'FOG', 48: 'RIME FOG',
@@ -489,6 +501,43 @@ function renderSolar() {
     : live.geo === 'denied' ? 'NOT TAKEN' : '-- -- --';
 }
 
+/* ---------- Exposure guide at the selected ISO ---------- */
+// [scene, light value at ISO 100 (low), high]
+const GUIDE_ROWS = [
+  ['Snow, beach, bright sun', 16], ['Bright sun, hard shadows', 15], ['The full moon itself', 15],
+  ['Hazy sun, soft shadows', 14], ['Bright overcast', 13], ['Heavy overcast · open shade', 12],
+  ['Sunset · golden hour', 12, 13], ['Just after sunset', 10, 11], ['Neon & lit signs', 9, 10],
+  ['Blue hour · floodlit stadium', 8, 9], ['Bright office · shopfronts', 8, 9], ['Home interior, lamps', 5, 7],
+  ['Street at night', 4, 6], ['Candlelight close-up', 2, 4], ['Moonlit landscape', -3, -1],
+];
+function renderGuide() {
+  const i = state.idx.iso, iso = ISO_NUM[i], shift = i - 2; // stops above ISO 100
+  const n = v => (v < 0 ? MINUS : '') + Math.abs(v);
+  $('#gIso').textContent = iso;
+  $('#evTable').innerHTML = GUIDE_ROWS.map(([label, lo, hi]) => {
+    const a = lo + shift, b = hi == null ? null : hi + shift;
+    const v = b == null ? n(a) : (a < 0 || b < 0) ? `${n(a)} to ${n(b)}` : `${a}–${b}`;
+    return `<tr><td>${label}</td><td>${v}</td></tr>`;
+  }).join('');
+
+  // shutter index giving a light value lv at aperture index a, at this ISO
+  const shFor = (a, lv) => (a + 1) + 10 - (lv + shift);
+  const inRange = sIdx => sIdx >= 0 && sIdx < CTL.sh.vals.length;
+  const s16 = shFor(7, 15);
+  const s16Text = inRange(s16) ? CTL.sh.vals[s16] : `1/${iso}`;
+  $('#s16Ex').textContent = `ISO ${iso} → ${s16Text} @ f/16`;
+  $('#s16Note').textContent = `Snow or bright sand: f/22. Shutter stays at ${s16Text} throughout.`
+    + (inRange(s16) ? '' : ` That's faster than 1/1000, so use an ND filter or slower film.`);
+
+  const combos = [7, 6, 5, 4, 3]
+    .map(a => [a, shFor(a, 15)]).filter(([, sIdx]) => inRange(sIdx)).slice(0, 4)
+    .map(([a, sIdx]) => `${CTL.ap.vals[a]} ${CTL.sh.vals[sIdx]}`);
+  const basis = shift === 0 ? 'These are the standard ISO 100 values.'
+    : `ISO 100 values ${shift > 0 ? '+' : MINUS}${Math.abs(shift)}, one per doubling of film speed.`;
+  $('#gNote').innerHTML = `${basis}<br>`
+    + (combos.length ? `Bright sun at ISO ${iso}: ${combos.join(' · ')}.` : `Bright sun at ISO ${iso} needs more than 1/1000 at f/16.`);
+}
+
 function refresh() {
   const scene = sceneEV();
   follow(scene);
@@ -498,6 +547,7 @@ function refresh() {
   renderMeter(scene);
   renderHeader();
   renderSolar();
+  renderGuide();
 }
 
 /* ---------- Sun (SunCalc core, inlined) ---------- */
@@ -601,11 +651,47 @@ function locate() {
   }, geoFail, { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60e3 });
 }
 
+/* ---------- Command bar + overlay sheets ---------- */
+function setupSheets() {
+  const scrim = $('#scrim');
+  const buttons = [...document.querySelectorAll('.cmd')];
+  let openId = null, returnFocus = null;
+
+  const close = () => {
+    if (!openId) return;
+    $('#' + openId).hidden = true;
+    scrim.hidden = true;
+    document.documentElement.classList.remove('sheet-open');
+    buttons.forEach(b => b.setAttribute('aria-expanded', 'false'));
+    openId = null;
+    returnFocus?.focus();
+  };
+  const open = (id, from) => {
+    if (openId === id) return close(); // tapping the same tab again closes it
+    if (openId) $('#' + openId).hidden = true;
+    else returnFocus = from;
+    openId = id;
+    const sheet = $('#' + id);
+    sheet.hidden = false;
+    sheet.querySelector('.sheet-body').scrollTop = 0;
+    scrim.hidden = false;
+    document.documentElement.classList.add('sheet-open');
+    buttons.forEach(b => b.setAttribute('aria-expanded', String(b.dataset.sheet === id)));
+    sheet.querySelector('.sheet-close').focus({ preventScroll: true });
+  };
+
+  buttons.forEach(b => b.addEventListener('click', () => open(b.dataset.sheet, b)));
+  scrim.addEventListener('click', close);
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', close));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && openId) close(); });
+}
+
 /* ---------- Boot ---------- */
 buildFilms();
 buildScale();
 buildControls();
 buildFields();
+setupSheets();
 refresh();
 locate();
 
